@@ -1,51 +1,48 @@
-const CACHE_NAME = "strawberry-daily-diet-loop-20260722t1-nozoom-20260824";
+"use strict";
+const PREFIX = "strawberry-daily-diet-loop-";
+const CACHE_NAME = PREFIX + "20261212a";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20260722t1",
-  "./app.js?v=20260722t1",
+  "./styles.css?v=20261212a",
+  "./app.js?v=20261212a",
   "./manifest.webmanifest?v=nozoom-20260824",
   "./icon.svg",
   "./icon-180.png",
   "./icon-192.png",
   "./icon-512.png"
 ];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
-  self.skipWaiting();
+self.addEventListener("install",event=>{
+  event.waitUntil(caches.open(CACHE_NAME).then(cache=>
+    cache.addAll(ASSETS.map(path=>new Request(new URL(path,self.registration.scope),{cache:"reload"})))
+  ).then(()=>self.skipWaiting()));
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
-  );
-  self.clients.claim();
+self.addEventListener("activate",event=>{
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys
+    .filter(k=>k.startsWith(PREFIX)&&k!==CACHE_NAME)
+    .map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (event.request.mode === "navigate") {
-    event.respondWith(
-      fetch(event.request).catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then((cached) =>
-      cached || fetch(event.request).then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+self.addEventListener("fetch",event=>{
+  const req=event.request;
+  if(req.method!=="GET"||!req.url.startsWith(self.registration.scope))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    if(req.mode==="navigate"){
+      const index=new URL("./index.html",self.registration.scope);
+      try{
+        const response=await fetch(req);
+        if(response.ok){
+          try{await cache.put(index,response.clone())}catch{}
+        }
         return response;
-      })
-    )
-  );
+      }catch{return cache.match(index)}
+    }
+    const hit=await cache.match(req);
+    if(hit)return hit;
+    const response=await fetch(req);
+    if(response.ok){
+      try{await cache.put(req,response.clone())}catch{}
+    }
+    return response;
+  })());
 });

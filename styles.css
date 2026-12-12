@@ -435,3 +435,49 @@ summary em {
   .today-actions, .row-actions { grid-template-columns: 1fr; }
   h1 { font-size: 27px; }
 }
+
+/* Daily checklist and meal lookup */
+:root{--shadow:0 4px 16px #30241907}
+.app-shell{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.app-header{align-items:center;margin-bottom:10px}
+.app-header>div{display:flex;align-items:center;gap:9px}
+.app-header img{border-radius:11px}
+h1{font-size:21px}
+.icon-button{border-radius:14px;box-shadow:none;border:1px solid var(--line)}
+.view-head{margin:8px 0 10px}
+.view-head .label{display:none}
+.view-head.compact h2{font-size:16px}
+.status-panel{background:linear-gradient(125deg,var(--accent),var(--accent) 50%,color-mix(in srgb,var(--accent),white 18%));color:white;border:0;border-radius:21px;padding:13px 15px;grid-template-columns:1fr 64px;margin-bottom:10px}
+.status-panel .label,.status-panel p{color:#ffffffec}
+.status-panel .label{margin:0;font-size:12px}
+.status-panel p{margin-top:6px;font-size:12px}
+.status-panel strong{font-size:18px}
+.progress-ring{background:conic-gradient(#ffe5a6 var(--progress),#ffffff36 0)}
+.progress-ring:after{inset:5px;background:var(--accent)}
+.progress-ring span{color:white}
+#activeStar button{color:white;padding:2px 0 6px}
+#activeStar button[aria-pressed=true]{color:#ffe5a6}
+.bookmark{border:0;background:none;color:var(--accent);font-size:13px;font-weight:650;white-space:nowrap;min-height:30px}
+.step-list{gap:7px}
+.check-row{border-radius:16px;padding:10px 12px;gap:6px;background:white;align-items:center}
+.check-row .box{border-radius:50%;width:22px;height:22px}
+.check-row.done{border-color:var(--line)}
+.step-name{font-size:14px}
+.step-food{font-size:13px;margin-top:3px;line-height:1.45}
+.chip{font-size:11px;padding:2px 7px;background:var(--accent-soft);color:var(--accent)}
+.today-actions,.row-actions{grid-template-columns:1fr 1fr;margin-top:10px}
+.primary-button,.secondary-button,.tab-button{border-radius:14px;font-size:14px}
+.auto-note{padding:7px 10px;margin-top:7px;border-radius:12px;font-size:12px;text-align:center}
+.panel-card,.series-card,.plan-card,.record-item,.found{border-radius:16px}
+#findPlan{width:100%;border:1px solid var(--line);background:white;padding:11px 13px;border-radius:13px;font:inherit;font-size:16px;color:var(--ink)}
+#findModes,.listPages{display:flex;gap:5px;padding:4px;background:var(--accent-soft);border-radius:14px;margin:10px 0;align-items:center}
+#findModes button,.listPages button{flex:1;font-size:14px;min-height:38px;border:0;background:none;color:var(--accent);border-radius:11px;font-weight:600}
+#findModes [aria-pressed=true]{background:white}
+.found{padding:10px 13px;background:white;border:1px solid var(--line);margin-bottom:8px}
+.found>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.found [data-plan-detail]{background:none;color:var(--ink);border:0;font-weight:650;text-align:left;padding:4px 0}
+.found small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin:3px 0}
+.found .secondary-button{width:100%;min-height:38px;padding:6px;margin-top:3px;background:var(--accent-soft);color:var(--accent)}
+#storeWarning{color:#9d3021;font-size:13px;padding:8px}
+.bottom-tabs{padding:7px 12px calc(7px + env(safe-area-inset-bottom))}
+@media(max-height:735px){.check-row{padding:7px 10px}.status-panel{padding:9px 13px}.step-list{gap:5px}.auto-note{margin-top:5px}.app-header{margin-bottom:6px}}

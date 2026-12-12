@@ -93,7 +93,56 @@ const APP_SOURCE_TEXT = [
     recordsContent: document.querySelector("#recordsContent")
   };
 
+  let readFailed=false;
   const state = loadState();
+  const search = document.getElementById('findPlan');
+  const modeBar = document.getElementById('findModes');
+  let mode='series', offset=0, shownDay=todayKey();
+  const starred=id=>state.stars.includes(id);
+  const starButton=id=>'<button class="bookmark" data-star="'+escapeHtml(id)+'" aria-label="收藏餐单" aria-pressed="'+starred(id)+'">'+(starred(id)?'★ 已收藏':'☆ 收藏')+'</button>';
+  function renderFinder(){
+    const q=search.value.trim().toLowerCase();
+    for(const b of modeBar.children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+    if(!q&&mode==='series')return false;
+    const recent=Object.keys(state.checked).sort().reverse().flatMap(key=>
+      Object.keys(state.checked[key]).filter(id=>state.checked[key][id]?.length));
+    const order=[...new Set([state.activePlanId,...recent,...state.history.map(h=>h.planId)])];
+    const pool=mode==='recent'?order.map(id=>planById.get(id)).filter(Boolean):
+      mode==='stars'?state.stars.map(id=>planById.get(id)).filter(Boolean):mealPlans;
+    const found=pool.filter(plan=>[plan.title,plan.series,plan.summary,...plan.meals.map(m=>m.food)].join(' ').toLowerCase().includes(q));
+    const pages=Math.max(1,Math.ceil(found.length/4));
+    offset=Math.min(pages-1,Math.max(0,offset));
+    nodes.libraryTitle.textContent='餐单库';
+    nodes.librarySub.textContent=found.length?'找到 '+found.length+' 份餐单':q?'没找到，换个食材试试。':'在今日卡片或详情页点「收藏」，下次就能直接选。';
+    nodes.libraryContent.innerHTML=found.slice(offset*4,offset*4+4).map(p=>
+      '<div class="found"><div><button data-plan-detail="'+escapeHtml(p.id)+'">'+escapeHtml(p.title)+'<small>'+escapeHtml(p.series)+' · 查看详情 ›</small></button>'+
+      starButton(p.id)+'</div><button class="secondary-button" data-set-current="'+escapeHtml(p.id)+'">'+
+      (p.id===state.activePlanId?'回到今日':'设为今天')+'</button></div>').join('')+
+      (pages>1?'<div class="listPages"><button data-jump="-1" '+(offset?'':'disabled')+'>上一页</button><span>'+(offset+1)+' / '+pages+'</span><button data-jump="1" '+(offset+1===pages?'disabled':'')+'>下一页</button></div>':'');
+    return true;
+  }
+  search.oninput=()=>{offset=0;state.detailId='';state.selectedSeries='';renderLibrary()};
+  modeBar.onclick=e=>{
+    const b=e.target.closest('[data-mode]');if(!b)return;
+    mode=b.dataset.mode;offset=0;search.value='';state.detailId='';state.selectedSeries='';render();
+  };
+  document.addEventListener('click',e=>{
+    const star=e.target.closest('[data-star]');
+    const jump=e.target.closest('[data-jump]');
+    if(star){
+      const id=star.dataset.star;if(!planById.has(id))return;
+      state.stars=starred(id)?state.stars.filter(x=>x!==id):[id,...state.stars];
+      render();
+    }
+    if(jump){offset+=Number(jump.dataset.jump);renderLibrary();window.scrollTo(0,0)}
+  });
+  function syncDay(){
+    if(shownDay!==todayKey()){shownDay=todayKey();render()}
+  }
+  window.addEventListener('pageshow',syncDay);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncDay()});
+  setInterval(syncDay,30000);
+
 
   function defaultState() {
     const firstId = mealPlans[0]?.id || "";
@@ -104,6 +153,7 @@ const APP_SOURCE_TEXT = [
       detailId: "",
       recordSeries: "",
       checked: {},
+      stars: [],
       history: []
     };
   }
@@ -137,6 +187,7 @@ const APP_SOURCE_TEXT = [
       }
       return {
         tab: ["today", "library", "records"].includes(stored.tab) ? stored.tab : "today",
+        stars: Array.isArray(stored.stars)?[...new Set(stored.stars.filter(validPlanId))]:[],
         activePlanId,
         selectedSeries,
         detailId,
@@ -145,6 +196,7 @@ const APP_SOURCE_TEXT = [
         history
       };
     } catch {
+      readFailed=true;
       return base;
     }
   }
@@ -185,11 +237,19 @@ const APP_SOURCE_TEXT = [
         planName: String(planName || "餐单"),
         steps: Number(item.steps || plan?.meals?.length || 0)
       };
-    }).filter(Boolean).slice(0, 120);
+    }).filter(Boolean);
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const warn=document.getElementById("storeWarning");
+     try {
+       if(readFailed) throw Error();
+       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+       warn.hidden=true;
+     } catch {
+       warn.hidden=false;
+       warn.textContent=readFailed?"原记录读取失败，已停止覆盖。":"本机存储不足，变更暂未保存。";
+     }
   }
 
   function todayKey() {
@@ -232,8 +292,10 @@ const APP_SOURCE_TEXT = [
   function progressForActive() {
     const plan = getActivePlan();
     if (!plan) return { done: 0, total: 0, percent: 0 };
-    const done = getCheckedSet().size;
-    const total = plan.meals.length;
+    const checked=getCheckedSet();
+     const required=plan.meals.map((m,i)=>m.tag==="可跳过"?-1:i).filter(i=>i>=0);
+     const total=required.length;
+     const done=required.filter(i=>checked.has(i)).length;
     return { done, total, percent: total ? Math.round((done / total) * 100) : 0 };
   }
 
@@ -256,7 +318,10 @@ const APP_SOURCE_TEXT = [
   }
 
   function setTab(tab) {
-    state.tab = tab;
+    if(tab==="library"&&state.tab!=="library"){
+       state.detailId=""; state.selectedSeries="";mode="series";search.value="";offset=0;
+     }
+     state.tab = tab;
     saveState();
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -280,13 +345,15 @@ const APP_SOURCE_TEXT = [
     nodes.activePlanDesc.textContent = plan ? `${plan.series || "餐单"} · ${plan.summary || ""}` : "去餐单库选一份作为今天的打卡内容。";
     nodes.progressText.textContent = `${progress.percent}%`;
     document.documentElement.style.setProperty("--progress", `${progress.percent}%`);
-    if (!plan) {
-      nodes.stepList.innerHTML = `<p class="empty">先去餐单库选择今天要打卡的餐单。</p>`;
+    document.getElementById("activeStar").innerHTML=plan?starButton(plan.id):"";
+     document.getElementById("resetTodayBtn").disabled=!checked.size&&!recorded;
+     if (!plan) {
+       nodes.stepList.innerHTML = `<p class="empty">先去餐单库选择今天要打卡的餐单。</p>`;
       nodes.completeBtn.disabled = true;
       return;
     }
     nodes.stepList.innerHTML = plan.meals.map((meal, index) => `
-      <button class="check-row ${checked.has(index) ? "done" : ""}" type="button" data-step="${index}">
+      <button class="check-row ${checked.has(index) ? "done" : ""}" type="button" data-step="${index}" aria-pressed="${checked.has(index)}">
         <span class="box" aria-hidden="true"></span>
         <span>
           <span class="step-name">${escapeHtml(meal.slot)}${meal.tag ? `<span class="chip">${escapeHtml(meal.tag)}</span>` : ""}</span>
@@ -298,15 +365,17 @@ const APP_SOURCE_TEXT = [
     nodes.completeBtn.textContent = recorded ? "今天已保存" : "完成今天";
     nodes.autoNote.textContent = recorded
       ? "今天记录已保存；明天重新选择想吃的餐单。"
-      : (progress.done === progress.total ? "已打完，点“完成今天”保存记录。" : "不会自动进入下一份；明天重新选择。");
+      : (progress.done === progress.total ? "点「完成今天」保存记录。" : "可跳过的项目不影响完成进度。");
     nodes.autoNote.classList.toggle("done", recorded || progress.done === progress.total);
   }
 
   function renderLibrary() {
+     document.getElementById("finder").hidden=!!state.detailId;
     if (state.detailId && planById.has(state.detailId)) {
       renderPlanDetail(planById.get(state.detailId));
       return;
     }
+    if(renderFinder()) return;
     if (state.selectedSeries) {
       renderSeriesPlans(state.selectedSeries);
       return;
@@ -373,7 +442,7 @@ const APP_SOURCE_TEXT = [
         <span class="pill">已打卡 ${countByPlan().get(plan.id) || 0} 次</span>
       </div>
       <article class="panel-card">
-        <div class="detail-head">
+        <div class="detail-head">${starButton(plan.id)}
           <span class="badge">${escapeHtml(plan.series || "餐单")}</span>
           <h2>${escapeHtml(plan.title)}</h2>
           <p class="muted">${escapeHtml(plan.fit || plan.summary || "")}</p>
@@ -494,8 +563,8 @@ const APP_SOURCE_TEXT = [
   function render() {
     renderTabs();
     renderToday();
-    renderLibrary();
-    renderRecords();
+    if(state.tab==="library")renderLibrary();
+    if(state.tab==="records")renderRecords();
     saveState();
   }
 
@@ -517,12 +586,13 @@ const APP_SOURCE_TEXT = [
     if (progress.done !== progress.total) return;
     const date = todayKey();
     state.history = state.history.filter((item) => !(item.date === date && item.planId === plan.id));
-    state.history.unshift({ date, planId: plan.id, planName: plan.title, steps: plan.meals.length });
-    state.history = state.history.slice(0, 120);
+    state.history.unshift({ date, planId: plan.id, planName: plan.title, steps: getCheckedSet().size });
+
     render();
   }
 
   function resetToday() {
+    if(!confirm("清空今天这份餐单的勾选和完成记录？"))return;
     const plan = getActivePlan();
     if (!plan) return;
     const date = todayKey();
@@ -581,11 +651,14 @@ const APP_SOURCE_TEXT = [
     }
     if (setButton) setCurrent(setButton.dataset.setCurrent);
     if (stepButton) {
+      const plan=getActivePlan();
       const index = Number(stepButton.dataset.step);
       const checked = getCheckedSet();
       if (checked.has(index)) checked.delete(index);
       else checked.add(index);
       setCheckedSet(checked);
+       const progress=progressForActive();
+       if(progress.done!==progress.total)state.history=state.history.filter(item=>!(item.date===todayKey()&&item.planId===plan.id));
       render();
     }
     if (recordSeries) {
@@ -598,7 +671,7 @@ const APP_SOURCE_TEXT = [
       state.recordSeries = "";
       render();
     }
-    if (clearHistory) {
+    if (clearHistory && confirm("清空完成历史？已勾选的项目保留。")) {
       state.history = [];
       render();
     }
@@ -614,7 +687,7 @@ const APP_SOURCE_TEXT = [
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=20260722t1");
+      navigator.serviceWorker.register("./sw.js?v=20261212a");
     });
   }
 
